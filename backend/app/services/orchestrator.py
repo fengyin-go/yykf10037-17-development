@@ -110,25 +110,49 @@ def on_damage_summarized(damage_id: int) -> dict[str, Any]:
 def on_warning_published(warning_id: int) -> dict[str, Any]:
     """预警发布后影响避难场所启用状态。
 
-    找到同灾害事件的避难场所，将其状态从草稿推进为待准备。
+    找到影响范围内的避难场所：草稿推进为待准备，并为每个受覆盖场所生成
+    一张准备依据联。范围外的场所不获得准备资格。
     """
     warning = store.find("warning", warning_id)
     if warning is None:
         return {"affected_shelters": 0, "error": "预警不存在"}
 
+    # 兼容历史数据：预警未写覆盖场所时，退回按关联灾害事件匹配。
+    explicit = warning.get("覆盖场所")
     disaster_id = warning.get("disaster_event_id")
-    if disaster_id is None:
-        return {"affected_shelters": 0, "error": "预警未关联灾害事件"}
+    if explicit in (None, "") and disaster_id is None:
+        return {"affected_shelters": 0, "error": "预警未关联灾害事件或覆盖场所"}
+
+    from app.services.shelter_handling import (
+        register_preparation,
+        warning_covers_shelter,
+    )
 
     affected = 0
+    slips = 0
     for shelter in store.rows("shelter"):
-        if shelter.get("disaster_event_id") == disaster_id and shelter.get("status") == "草稿":
+        if explicit in (None, "") and shelter.get("disaster_event_id") != disaster_id:
+            continue
+        if explicit not in (None, "") and not warning_covers_shelter(warning, shelter):
+            continue
+
+        if shelter.get("status") == "草稿":
             shelter["status"] = "待准备"
             shelter["pending"] = True
             shelter["warning_id"] = warning_id
             affected += 1
 
-    return {"affected_shelters": affected, "预警编号": warning.get("预警编号")}
+        slip, _ = register_preparation(
+            int(shelter["id"]), warning_id=warning_id, source="预警发布",
+        )
+        if slip is not None and slip.get("状态") == "生效中":
+            slips += 1
+
+    return {
+        "affected_shelters": affected,
+        "preparation_slips": slips,
+        "预警编号": warning.get("预警编号"),
+    }
 
 
 def check_material_stock(material_name: str, quantity: int) -> dict[str, Any]:

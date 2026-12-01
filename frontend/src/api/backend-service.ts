@@ -104,3 +104,124 @@ export async function checkStock(material: string, quantity: number): Promise<St
   if (!response.ok) throw new Error('储量查询失败')
   return await response.json()
 }
+
+// 避难场所办理接口：准备依据联、收人、关场资格与班次办理页。
+
+export type PreparationSlip = {
+  id: number
+  依据联编号: string
+  warning_id: number
+  预警编号: string
+  预警类型: string
+  片区: string
+  来源: string
+  依据说明: string
+  接收资格: string
+  状态: string
+  登记人: string
+  班次: string
+  当前有效: boolean
+  安排家庭: Array<{
+    家庭: string
+    人数: number
+    状态: string
+    进门时间: string
+    依据联编号: string
+    预警编号: string
+  }>
+}
+
+export type ShelterEligibility = {
+  场所编号: number
+  场所名称: string
+  场所状态: string
+  有效预警编号: string[]
+  生效依据联: string[]
+  未结束接纳: string[]
+  可接纳: boolean
+  可结束准备: boolean
+  可关闭: boolean
+  不满足原因: {
+    接纳: string[]
+    结束准备: string[]
+    关闭: string[]
+  }
+}
+
+export type ShelterHandlingView = {
+  班次: { id: number; 班次: string; 状态: string; 值班员: string }
+  场所: { id: number; 场所名称: string; 所在区域: string; 场所状态: string }
+  数据来源: string
+  场所状态: string
+  纳入预警编号: string[]
+  实时状态: string
+  实时纳入预警编号: string[]
+  上个班状态: string | null
+  上个班纳入预警编号: string[] | null
+  上个班已安排家庭: string[] | null
+  与上个班一致: boolean | null
+  对账纳入预警编号: string[]
+  准备依据联: PreparationSlip[]
+  已安排家庭: Array<{ id: number; 家庭: string; 人数: number; 状态: string; 进门时间: string; 依据联编号: string; 预警编号: string }>
+  资格: ShelterEligibility
+}
+
+export type ActionMessage = { ok: boolean; message: string }
+
+export async function listShifts(): Promise<Array<{ id: number; 班次: string; 状态: string; 值班员: string }>> {
+  const response = await request('/api/shelter-handling/shifts')
+  if (!response.ok) throw new Error('班次读取失败')
+  const payload = await response.json()
+  return payload.items
+}
+
+export async function getShelterHandling(
+  shelterId: number,
+  shiftId?: number,
+): Promise<ShelterHandlingView> {
+  const query = shiftId === undefined ? '' : `?shift_id=${shiftId}`
+  const response = await request(`/api/shelter-handling/shelters/${shelterId}/view${query}`)
+  if (!response.ok) throw new Error('场所办理页读取失败')
+  return await response.json()
+}
+
+export async function registerBasis(
+  shelterId: number,
+  body: { warning_id?: number; warning_no?: string; basis?: string; operator?: string; shift_id?: number },
+): Promise<{ ok: boolean; message: string }> {
+  const response = await request(`/api/shelter-handling/shelters/${shelterId}/basis`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  return await response.json()
+}
+
+export async function registerAdmission(
+  shelterId: number,
+  body: { family: string; people: number; slip_no?: string; warning_id?: number },
+): Promise<{ ok: boolean; message: string }> {
+  const response = await request(`/api/shelter-handling/shelters/${shelterId}/admissions`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  return await response.json()
+}
+
+export async function closeCheck(shelterIds: number[]): Promise<{
+  全部可关闭: boolean
+  items: ShelterEligibility[]
+}> {
+  const response = await request('/api/shelter-handling/close-check', {
+    method: 'POST',
+    body: JSON.stringify({ shelter_ids: shelterIds }),
+  })
+  if (!response.ok) throw new Error('关场资格核对失败')
+  return await response.json()
+}
+
+export async function listWarningFacts(shelterId: number): Promise<Array<Record<string, unknown>>> {
+  const response = await request(`/api/shelter-handling/warning-facts?shelter_id=${shelterId}`)
+  if (!response.ok) throw new Error('预警事实读取失败')
+  const payload = await response.json()
+  return payload.items
+}

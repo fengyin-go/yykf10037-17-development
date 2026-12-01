@@ -12,6 +12,14 @@
         <button class="btn" data-testid="export" type="button" @click="exportRows">
           导出{{ meta.name }}清单
         </button>
+        <RouterLink
+          v-if="meta.key === 'shelter'"
+          class="btn"
+          data-testid="open-handling"
+          to="/shelter_handling"
+        >
+          打开场所办理页
+        </RouterLink>
       </div>
     </header>
 

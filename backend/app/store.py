@@ -7,13 +7,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.seed import SEED_ROWS
+from app.seed import SEED_AUX, SEED_ROWS
 
 
 class Store:
     def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        """恢复种子数据；测试和本地演示可以随时回到初始状态。"""
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
+        }
+        # 附属表服务于跨模块办理（如准备依据联），不计入 20 个业务模块。
+        self._aux: dict[str, list[dict[str, Any]]] = {
+            name: [dict(row) for row in rows] for name, rows in SEED_AUX.items()
         }
 
     def module_names(self) -> list[str]:
@@ -21,6 +29,16 @@ class Store:
 
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])
+
+    def aux_rows(self, table: str) -> list[dict[str, Any]]:
+        """读取不计入模块清单的附属表，例如准备依据联、家庭接收登记。"""
+        return self._aux.setdefault(table, [])
+
+    def aux_find(self, table: str, entry_id: int) -> dict[str, Any] | None:
+        for row in self.aux_rows(table):
+            if int(row.get("id", 0)) == entry_id:
+                return row
+        return None
 
     def find(self, module: str, entry_id: int) -> dict[str, Any] | None:
         for row in self.rows(module):
